@@ -20,6 +20,84 @@
 </div>
 {% else %}
 
+<div class="row mt-4">
+
+    <!-- Shape -->
+    <div class="col-12 mb-4">
+        <h5>📐 Общая информация</h5>
+        <table class="table table-bordered table-sm">
+            <thead class="table-dark">
+                <tr>
+                    <th>Показатель</th>
+                    <th>До обработки</th>
+                    <th>После обработки</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Количество строк</td>
+                    <td>{{ comparison_shape.rows_before }}</td>
+                    <td>{{ comparison_shape.rows_after }}</td>
+                </tr>
+                <tr>
+                    <td>Количество колонок</td>
+                    <td>{{ comparison_shape.cols_before }}</td>
+                    <td>{{ comparison_shape.cols_after }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Nulls -->
+    <div class="col-12 mb-4">
+        <h5>🚫 Пропуски по колонкам</h5>
+        <table class="table table-bordered table-sm">
+            <thead class="table-secondary">
+                <tr>
+                    <th>Колонка</th>
+                    <th>До</th>
+                    <th>После</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in comparison_nulls %}
+                <tr>
+                    <td>{{ row.col }}</td>
+                    <td class="{% if row.before > 0 %}table-danger{% endif %}">{{ row.before }}</td>
+                    <td class="{% if row.after == 0 %}table-success{% endif %}">{{ row.after }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Numeric stats -->
+    <div class="col-12 mb-4">
+        <h5>📊 Числовая статистика</h5>
+        <table class="table table-bordered table-sm">
+            <thead class="table-secondary">
+                <tr>
+                    <th>Колонка</th>
+                    <th>Метрика</th>
+                    <th>До</th>
+                    <th>После</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in comparison_numeric %}
+                <tr>
+                    <td>{{ row.col }}</td>
+                    <td>{{ row.metric }}</td>
+                    <td>{{ row.before }}</td>
+                    <td>{{ row.after }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+</div>
+
 <!-- ── Жалпы статистика карточкалары ── -->
 <div class="row g-3 mb-4">
 

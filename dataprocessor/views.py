@@ -90,35 +90,42 @@ def process_view(request, file_id: int):
                 df = load_file_to_dataframe(file_path, file_record.file_type)
 
                 # Деректерді тазалау (қосымша)
-                df = clean_data(df)
+                original_df = df.copy()
+
+                cleaned_df = clean_data(df)
 
                 # 2. Нәтиже объектін дайындау
-                result_data = {}
+                before = {}
+                after = {}
 
                 # ТЗ 2.2 — Жол/баған саны
                 if opts.get('show_shape'):
-                    result_data['shape'] = get_shape(df)
+                    before['shape'] = get_shape(original_df)
+                    after['shape'] = get_shape(cleaned_df)
 
                 # ТЗ 2.2 — Null мәндер
                 if opts.get('show_nulls'):
-                    result_data['null_info'] = get_null_info(df)
+                    before["null_info"] = get_null_info(original_df)
+                    after["null_info"] = get_null_info(cleaned_df)
 
                 # ТЗ 2.2 — Сандық статистика
                 if opts.get('show_stats'):
-                    result_data['numeric_stats'] = get_numeric_stats(df)
+                    before["numeric_stats"] = get_numeric_stats(original_df)
+                    after["numeric_stats"] = get_numeric_stats(cleaned_df)
 
                 # ТЗ 2.2 — Top-N мәндер
                 if opts.get('show_top_values'):
                     top_n = opts.get('top_n') or 5
-                    result_data['top_values'] = get_top_values(df, top_n=top_n)
+                    before["top_values"] = get_top_values(original_df, top_n=top_n)
+                    after["top_values"] = get_top_values(cleaned_df, top_n=top_n)
 
                 elapsed = time.time() - start_time
 
                 # 3. ProcessingResult дерекқорға сақтау
-                shape = result_data.get('shape', {})
-                null_info = result_data.get('null_info', {})
-                numeric = result_data.get('numeric_stats', {})
-                top_vals = result_data.get('top_values', {})
+                shape = after.get('shape', {})
+                null_info = after.get('null_info', {})
+                numeric = after.get('numeric_stats', {})
+                top_vals = after.get('top_values', {})
 
                 ProcessingResult.objects.update_or_create(
                     uploaded_file=file_record,
@@ -137,6 +144,9 @@ def process_view(request, file_id: int):
 
                 file_record.is_processed = True
                 file_record.save()
+
+                request.session['before_data'] = before
+                request.session['after_data'] = after
 
                 messages.success(request, f'Өңдеу аяқталды! ({elapsed:.2f} сек)')
                 return redirect('results', file_id=file_id)
@@ -167,18 +177,60 @@ def process_view(request, file_id: int):
 
 def results_view(request, file_id: int):
     """
-    Өңдеу нәтижесін браузерде HTML кестелер / диаграммалар түрінде көрсетеді.
-    ТЗ 2.3 — Өңдеу нәтижесі браузерде көрсетіледі.
+    Отображает результаты обработки в виде таблиц (до/после).
     """
     file_record = get_object_or_404(UploadedFile, pk=file_id)
     result = get_object_or_404(ProcessingResult, uploaded_file=file_record)
 
+    before_data = request.session.get('before_data')
+    after_data = request.session.get('after_data')
+
+    comparison_nulls = []
+    comparison_numeric = []
+    comparison_shape = {}
+
+    if before_data and after_data:
+        # --- Пропуски ---
+        before_nulls = before_data.get("null_info", {}).get("null_counts", {})
+        after_nulls = after_data.get("null_info", {}).get("null_counts", {})
+        for col in before_nulls:
+            comparison_nulls.append({
+                "col": col,
+                "before": before_nulls.get(col, 0),
+                "after": after_nulls.get(col, 0),
+            })
+
+        # --- Числовая статистика ---
+        before_stats = before_data.get("numeric_stats", {}).get("stats", {})
+        after_stats = after_data.get("numeric_stats", {}).get("stats", {})
+        for col, stats in before_stats.items():
+            for metric, value in stats.items():
+                comparison_numeric.append({
+                    "col": col,
+                    "metric": metric,
+                    "before": value,
+                    "after": after_stats.get(col, {}).get(metric),
+                })
+
+        # --- Shape ---
+        comparison_shape = {
+            "rows_before": before_data.get("shape", {}).get("rows"),
+            "rows_after": after_data.get("shape", {}).get("rows"),
+            "cols_before": before_data.get("shape", {}).get("columns"),
+            "cols_after": after_data.get("shape", {}).get("columns"),
+        }
+
     context = {
-        'file_record': file_record,
-        'result': result,
-        'download_form': ProcessingOptionsForm(),
+        "file_record": file_record,
+        "result": result,
+        "before_data": before_data,
+        "after_data": after_data,
+        "comparison_nulls": comparison_nulls,
+        "comparison_numeric": comparison_numeric,
+        "comparison_shape": comparison_shape,
+        "download_form": ProcessingOptionsForm(),
     }
-    return render(request, 'dataprocessor/results.html', context)
+    return render(request, "dataprocessor/results.html", context)
 
 
 # ═══════════════════════════════════════════════════════════════════════
